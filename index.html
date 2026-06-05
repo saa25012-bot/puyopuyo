@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ぷよぷよ 2P BATTLE</title>
+    <!-- Tailwind CSS を使用してレイアウトとモダンデザインを迅速に構築 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* ぷよのデザインとグリッド定義 */
+        .puyo {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: inset -4px -4px 8px rgba(0,0,0,0.25), inset 4px 4px 8px rgba(255,255,255,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.1s ease, opacity 0.15s ease;
+        }
+
+        /* ぷよの色定義 */
+        .puyo-red { background: radial-gradient(circle at 35% 35%, #ff4b4b 0%, #cc0000 70%, #880000 100%); }
+        .puyo-blue { background: radial-gradient(circle at 35% 35%, #4da6ff 0%, #0066cc 70%, #003366 100%); }
+        .puyo-green { background: radial-gradient(circle at 35% 35%, #5cd65c 0%, #009900 70%, #004d00 100%); }
+        .puyo-yellow { background: radial-gradient(circle at 35% 35%, #ffe65d 0%, #e6b800 70%, #806600 100%); }
+        .puyo-purple { background: radial-gradient(circle at 35% 35%, #d946ef 0%, #a21caf 70%, #701a75 100%); }
+        .puyo-ojama { 
+            background: radial-gradient(circle at 35% 35%, #e2e8f0 0%, #94a3b8 70%, #475569 100%);
+            border: 2px dashed #cbd5e1;
+        }
+
+        /* 目玉のデザイン */
+        .puyo-eyes {
+            display: flex;
+            justify-content: space-between;
+            width: 60%;
+            height: 25%;
+            position: absolute;
+            top: 30%;
+        }
+        .puyo-eye {
+            width: 8px;
+            height: 8px;
+            background: white;
+            border-radius: 50%;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .puyo-eye::after {
+            content: '';
+            width: 4px;
+            height: 4px;
+            background: black;
+            border-radius: 50%;
+            position: absolute;
+        }
+
+        /* 消える際のアニメーション */
+        @keyframes vanish {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.8; filter: brightness(1.8); }
+            100% { transform: scale(0); opacity: 0; }
+        }
+        .vanishing {
+            animation: vanish 0.3s forwards;
+        }
+
+        /* お邪魔ぷよの予告マーク */
+        .ojama-tray-icon {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            margin: 0 1px;
+            box-shadow: inset -2px -2px 4px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white font-sans select-none overflow-hidden min-h-screen flex flex-col justify-between">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-800 border-b border-slate-700 py-3 px-6 text-center shadow-lg">
+        <h1 class="text-3xl font-extrabold tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-red-500 via-green-400 to-blue-500">
+            PUYO PUYO BATTLE DEMO
+        </h1>
+        <p class="text-xs text-slate-400 mt-1">1P: キーボード操作 (矢印キー & Z, X) vs 2P: 思考AI (CPU)</p>
+    </header>
+
+    <!-- メインバトルフィールド -->
+    <main class="flex-grow flex flex-col md:flex-row items-center justify-center gap-8 p-4 max-w-7xl mx-auto w-full">
+        
+        <!-- ==================== 1P (PLAYER) ==================== -->
+        <div id="player1" class="flex flex-col items-center bg-slate-800 p-4 rounded-2xl border-2 border-indigo-500 shadow-2xl relative w-full max-w-[340px] md:max-w-[400px]">
+            <div class="absolute -top-3 left-6 bg-indigo-600 text-xs px-3 py-1 rounded-full font-bold uppercase tracking-widest">
+                1P PLAYER
+            </div>
+            
+            <!-- 予告お邪魔トレイ -->
+            <div class="w-full bg-slate-950 rounded-lg p-2 mb-2 flex items-center justify-between h-10 border border-slate-700">
+                <span class="text-xs text-slate-400 font-bold">予告お邪魔:</span>
+                <div id="p1-ojama-tray" class="flex items-center justify-end flex-grow gap-0.5 overflow-hidden">
+                    <!-- お邪魔アイコンが動的に追加されます -->
+                </div>
+            </div>
+
+            <div class="flex gap-4 w-full">
+                <!-- メイングリッド (6列×12行表示、ただし最上段13行目は隠し) -->
+                <div class="relative bg-slate-950 border-4 border-slate-700 rounded-lg overflow-hidden" style="width: 240px; height: 480px;">
+                    <div id="p1-grid" class="grid grid-cols-6 grid-rows-12 h-full w-full">
+                        <!-- JSで動的にセルを配置 (6x12) -->
+                    </div>
+                    <!-- 一時表示用のアクティブぷよを描画するレイヤー -->
+                    <div id="p1-active-layer" class="absolute top-0 left-0 w-full h-full pointer-events-none"></div>
+                    <!-- ゲームオーバー表示 -->
+                    <div id="p1-gameover" class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-center hidden z-20">
+                        <h2 class="text-3xl font-black text-red-500 mb-2">GAME OVER</h2>
+                        <button onclick="resetGame()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold text-sm transition">
+                            リトライ
+                        </button>
+                    </div>
+                </div>
+
+                <!-- サイドパネル (Nextぷよ & スコア) -->
+                <div class="flex flex-col justify-between w-20 py-2">
+                    <!-- NEXTエリア -->
+                    <div class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col items-center gap-2">
+                        <div class="text-[10px] font-bold text-slate-400">NEXT</div>
+                        <div class="w-10 h-20 bg-slate-900 border border-slate-800 rounded flex flex-col justify-around p-1 relative">
+                            <div id="p1-next-1" class="w-8 h-8"></div>
+                            <div id="p1-next-0" class="w-8 h-8"></div>
+                        </div>
+                        <div class="text-[10px] font-bold text-slate-400 mt-1">NEXT 2</div>
+                        <div class="w-10 h-20 bg-slate-900 border border-slate-800 rounded flex flex-col justify-around p-1 relative">
+                            <div id="p1-next2-1" class="w-8 h-8"></div>
+                            <div id="p1-next2-0" class="w-8 h-8"></div>
+                        </div>
+                    </div>
+
+                    <!-- スコア・連鎖数情報 -->
+                    <div class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-2">
+                        <div>
+                            <div class="text-[10px] font-bold text-indigo-400">連鎖数</div>
+                            <div id="p1-chain-count" class="text-xl font-black text-white">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-indigo-400">SCORE</div>
+                            <div id="p1-score" class="text-sm font-bold text-yellow-400 font-mono">00000</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 2P (CPU/AI) ==================== -->
+        <div id="player2" class="flex flex-col items-center bg-slate-800 p-4 rounded-2xl border-2 border-emerald-500 shadow-2xl relative w-full max-w-[340px] md:max-w-[400px]">
+            <div class="absolute -top-3 left-6 bg-emerald-600 text-xs px-3 py-1 rounded-full font-bold uppercase tracking-widest">
+                2P CPU AI
+            </div>
+
+            <!-- 予告お邪魔トレイ -->
+            <div class="w-full bg-slate-950 rounded-lg p-2 mb-2 flex items-center justify-between h-10 border border-slate-700">
+                <span class="text-xs text-slate-400 font-bold">予告お邪魔:</span>
+                <div id="p2-ojama-tray" class="flex items-center justify-end flex-grow gap-0.5 overflow-hidden">
+                    <!-- お邪魔アイコンが動的に追加されます -->
+                </div>
+            </div>
+
+            <div class="flex gap-4 w-full">
+                <!-- メイングリッド -->
+                <div class="relative bg-slate-950 border-4 border-slate-700 rounded-lg overflow-hidden" style="width: 240px; height: 480px;">
+                    <div id="p2-grid" class="grid grid-cols-6 grid-rows-12 h-full w-full">
+                        <!-- JSで動的にセルを配置 (6x12) -->
+                    </div>
+                    <!-- 一時表示用のアクティブぷよを描画するレイヤー -->
+                    <div id="p2-active-layer" class="absolute top-0 left-0 w-full h-full pointer-events-none"></div>
+                    <!-- ゲームオーバー表示 -->
+                    <div id="p2-gameover" class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-center hidden z-20">
+                        <h2 class="text-3xl font-black text-red-500 mb-2">GAME OVER</h2>
+                        <button onclick="resetGame()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-sm transition">
+                            リトライ
+                        </button>
+                    </div>
+                </div>
+
+                <!-- サイドパネル (Nextぷよ & スコア) -->
+                <div class="flex flex-col justify-between w-20 py-2">
+                    <!-- NEXTエリア -->
+                    <div class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col items-center gap-2">
+                        <div class="text-[10px] font-bold text-slate-400">NEXT</div>
+                        <div class="w-10 h-20 bg-slate-900 border border-slate-800 rounded flex flex-col justify-around p-1 relative">
+                            <div id="p2-next-1" class="w-8 h-8"></div>
+                            <div id="p2-next-0" class="w-8 h-8"></div>
+                        </div>
+                        <div class="text-[10px] font-bold text-slate-400 mt-1">NEXT 2</div>
+                        <div class="w-10 h-20 bg-slate-900 border border-slate-800 rounded flex flex-col justify-around p-1 relative">
+                            <div id="p2-next2-1" class="w-8 h-8"></div>
+                            <div id="p2-next2-0" class="w-8 h-8"></div>
+                        </div>
+                    </div>
+
+                    <!-- スコア・連鎖数情報 -->
+                    <div class="bg-slate-950 border border-slate-700 rounded-lg p-2 text-center flex flex-col gap-2">
+                        <div>
+                            <div class="text-[10px] font-bold text-emerald-400">連鎖数</div>
+                            <div id="p2-chain-count" class="text-xl font-black text-white">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] font-bold text-emerald-400">SCORE</div>
+                            <div id="p2-score" class="text-sm font-bold text-yellow-400 font-mono">00000</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- フッター・キー操作マニュアル -->
+    <footer class="bg-slate-800 border-t border-slate-700 p-4 text-center text-xs text-slate-400">
+        <div class="flex flex-wrap justify-center gap-6 max-w-3xl mx-auto">
+            <div><span class="font-bold text-white bg-slate-700 px-1.5 py-0.5 rounded">← / →</span> 左右移動</div>
+            <div><span class="font-bold text-white bg-slate-700 px-1.5 py-0.5 rounded">↓</span> 高速落下</div>
+            <div><span class="font-bold text-white bg-slate-700 px-1.5 py-0.5 rounded">Z</span> 左回転 (反時計回り)</div>
+            <div><span class="font-bold text-white bg-slate-700 px-1.5 py-0.5 rounded">X</span> 右回転 (時計回り)</div>
+        </div>
+        <div class="mt-2 text-[10px] text-slate-500">© 2026 Puyo Puyo Clone Battle - Vanilla JS Edition</div>
+    </footer>
+
+    <!-- JavaScript ロジック -->
+    <script>
+        // --- 定数定義 ---
+        const COLS = 6;
+        const ROWS = 13; // 画面外の1行を含む(インデックス12)
+        const VISIBLE_ROWS = 12; // 描画する行数
+
+        // ぷよの種類 (0:空, 1:赤, 2:青, 3:緑, 4:黄, 5:紫, 10:お邪魔)
+        const COLORS = [1, 2, 3, 4, 5];
+        const OJAMA_VAL = 10;
+        const COLOR_CLASSES = {
+            1: 'puyo-red',
+            2: 'puyo-blue',
+            3: 'puyo-green',
+            4: 'puyo-yellow',
+            5: 'puyo-purple',
+            10: 'puyo-ojama'
+        };
+
+        // お邪魔ぷよレート (お邪魔ぷよ1個に必要なスコア、ぷよぷよ基本ルール値は120)
+        const OJAMA_RATE = 120;
+
+        // ゲームステート
+        let games = {
+            p1: null,
+            p2: null
+        };
+
+        // --- ぷよ表示用ヘルパー関数 ---
+        function createPuyoElement(color, isGhost = false) {
+            const puyoDiv = document.createElement('div');
+            puyoDiv.className = `puyo ${COLOR_CLASSES[color]}`;
+            if (isGhost) {
+                puyoDiv.style.opacity = '0.4';
+            }
+            if (color !== OJAMA_VAL) {
+                // 目玉を追加
+                const eyes = document.createElement('div');
+                eyes.className = 'puyo-eyes';
+                const eyeL = document.createElement('div');
+                eyeL.className = 'puyo-eye';
+                const eyeR = document.createElement('div');
+                eyeR.className = 'puyo-eye';
+                eyes.appendChild(eyeL);
+                eyes.appendChild(eyeR);
+                puyoDiv.appendChild(eyes);
+            }
+            return puyoDiv;
+        }
+
+        // --- プレイヤーインスタンス定義 ---
+        class PuyoGame {
+            constructor(id, isCPU = false) {
+                this.id = id;
+                this.isCPU = isCPU;
+                
+                this.grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+                
+                // 操作中のぷよ情報
+                this.activePuyo = null; // { x, y, rot, colors: [axisColor, childColor] }
+                // rot: 0 (上), 1 (右), 2 (下), 3 (左) の位置に子ぷよが来る
+                
+                // ネクストキュー
+                this.nextQueue = [];
+                
+                // スコア・連鎖関連
+                this.score = 0;
+                this.currentChain = 0;
+                this.pendingOjama = 0; // 受けている予告お邪魔ぷよの数
+                
+                // 状態遷移管理
+                this.state = 'INIT'; // 'INIT', 'PLAY', 'VANISH_CHECK', 'CHIGIRE_DROP', 'OJAMA_DROP', 'GAMEOVER'
+                this.dropCounter = 0;
+                this.dropInterval = 50; // 通常落下速度のフレーム間隔
+                this.isFastDropping = false;
+                
+                // 連鎖中の情報を一時保管
+                this.erasedCoords = [];
+
+                // AI思考用の制御変数
+                this.aiTargetX = null;
+                this.aiTargetRot = null;
+                this.aiActionTimer = 0;
+
+                this.initDOM();
+                this.fillNextQueue();
+            }
+
+            // DOM初期化
+            initDOM() {
+                const gridDiv = document.getElementById(`${this.id}-grid`);
+                gridDiv.innerHTML = '';
+                // 画面上部が配列の最大インデックス(ROWS-1 = 12)、下部が 0
+                // 画面表示は上から下に向かうため、配列の11から0までループする
+                for (let r = VISIBLE_ROWS - 1; r >= 0; r--) {
+                    for (let c = 0; c < COLS; c++) {
+                        const cell = document.createElement('div');
+                        cell.className = 'border border-slate-900 bg-slate-950 flex items-center justify-center p-0.5';
+                        cell.id = `${this.id}-cell-${c}-${r}`;
+                        gridDiv.appendChild(cell);
+                    }
+                }
+            }
+
+            // キューにNEXTぷよを補充
+            fillNextQueue() {
+                while (this.nextQueue.length < 4) {
+                    const c1 = COLORS[Math.floor(Math.random() * COLORS.length)];
+                    const c2 = COLORS[Math.floor(Math.random() * COLORS.length)];
+                    this.nextQueue.push([c1, c2]);
+                }
+                this.updateNextUI();
+            }
+
+            updateNextUI() {
+                const n1Div0 = document.getElementById(`${this.id}-next-0`);
+                const n1Div1 = document.getElementById(`${this.id}-next-1`);
+                const n2Div0 = document.getElementById(`${this.id}-next2-0`);
+                const n2Div1 = document.getElementById(`${this.id}-next2-1`);
+
+                n1Div0.innerHTML = ''; n1Div1.innerHTML = '';
+                n2Div0.innerHTML = ''; n2Div1.innerHTML = '';
+
+                if (this.nextQueue[0]) {
+                    n1Div0.appendChild(createPuyoElement(this.nextQueue[0][0]));
+                    n1Div1.appendChild(createPuyoElement(this.nextQueue[0][1]));
+                }
+                if (this.nextQueue[1]) {
+                    n2Div0.appendChild(createPuyoElement(this.nextQueue[1][0]));
+                    n2Div1.appendChild(createPuyoElement(this.nextQueue[1][1]));
+                }
+            }
+
+            // 予告お邪魔トレイの描画
+            updateOjamaTray() {
+                const tray = document.getElementById(`${this.id}-puyo-ojama`);
+                const trayContainer = document.getElementById(`${this.id}-ojama-tray`);
+                trayContainer.innerHTML = '';
+
+                let count = this.pendingOjama;
+                if (count <= 0) return;
+
+                // ぷよぷよの表示ルール（彗星ぷよ:360, 月ぷよ:180, 星ぷよ:30, 岩ぷよ:6, 大ぷよ:3, 小ぷよ:1）
+                const markers = [
+                    { name: '彗星', val: 360, color: 'bg-indigo-400 border border-white' },
+                    { name: '月', val: 180, color: 'bg-yellow-300' },
+                    { name: '星', val: 30, color: 'bg-yellow-400 border-yellow-200' },
+                    { name: '岩', val: 6, color: 'bg-red-500' },
+                    { name: '大', val: 3, color: 'bg-slate-300' },
+                    { name: '小', val: 1, color: 'bg-slate-400' }
+                ];
+
+                for (let marker of markers) {
+                    while (count >= marker.val) {
+                        const icon = document.createElement('div');
+                        icon.className = `ojama-tray-icon ${marker.color}`;
+                        if (marker.name === '彗星') {
+                            icon.style.borderRadius = '30% 70% 70% 30% / 30% 30% 70% 70%';
+                        } else if (marker.name === '星') {
+                            icon.style.clipPath = 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)';
+                        } else if (marker.name === '大') {
+                            icon.style.transform = 'scale(1.2)';
+                        } else if (marker.name === '小') {
+                            icon.style.transform = 'scale(0.8)';
+                        }
+                        trayContainer.appendChild(icon);
+                        count -= marker.val;
+                        if (trayContainer.children.length >= 10) break; // 表示限界
+                    }
+                    if (trayContainer.children.length >= 10) break;
+                }
+            }
+
+            // 操作可能ぷよの出現
+            spawnPuyo() {
+                if (this.grid[11][2] !== 0) {
+                    // 出現地点が埋まっていたら即ゲームオーバー
+                    this.gameOver();
+                    return;
+                }
+
+                const colors = this.nextQueue.shift();
+                this.fillNextQueue();
+
+                this.activePuyo = {
+                    x: 2,
+                    y: 11, // 最上段のすぐ下
+                    rot: 0, // 上向き
+                    colors: colors // [軸ぷよ, 回転ぷよ]
+                };
+
+                this.state = 'PLAY';
+                this.currentChain = 0;
+                document.getElementById(`${this.id}-chain-count`).textContent = '0';
+                this.isFastDropping = false;
+
+                // AI用ターゲット決定
+                if (this.isCPU) {
+                    this.thinkAI();
+                }
+            }
+
+            // 子ぷよの位置を取得
+            getChildPos(x, y, rot) {
+                let cx = x;
+                let cy = y;
+                if (rot === 0) cy += 1;
+                else if (rot === 1) cx += 1;
+                else if (rot === 2) cy -= 1;
+                else if (rot === 3) cx -= 1;
+                return { x: cx, y: cy };
+            }
+
+            // 衝突判定
+            checkCollision(nx, ny, nrot) {
+                // 軸がグリッド外
+                if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return true;
+                // 軸が他のぷよと重なる
+                if (this.grid[ny][nx] !== 0) return true;
+
+                // 子ぷよのチェック
+                const c = this.getChildPos(nx, ny, nrot);
+                if (c.x < 0 || c.x >= COLS || c.y < 0 || c.y >= ROWS) return true;
+                if (this.grid[c.y][c.x] !== 0) return true;
+
+                return false;
+            }
+
+            // 移動操作
+            move(dirX) {
+                if (this.state !== 'PLAY' || !this.activePuyo) return false;
+                const np = this.activePuyo;
+                if (!this.checkCollision(np.x + dirX, np.y, np.rot)) {
+                    this.activePuyo.x += dirX;
+                    return true;
+                }
+                return false;
+            }
+
+            // 回転操作（壁蹴り・床蹴り含む）
+            rotate(dirRot) { // dirRot: -1(左回転) or 1(右回転)
+                if (this.state !== 'PLAY' || !this.activePuyo) return false;
+                const np = this.activePuyo;
+                const nextRot = (np.rot + dirRot + 4) % 4;
+
+                // 1. 通常回転判定
+                if (!this.checkCollision(np.x, np.y, nextRot)) {
+                    this.activePuyo.rot = nextRot;
+                    return true;
+                }
+
+                // 2. 壁蹴り (左右に1ずらして確認)
+                if (!this.checkCollision(np.x - 1, np.y, nextRot)) {
+                    this.activePuyo.x -= 1;
+                    this.activePuyo.rot = nextRot;
+                    return true;
+                }
+                if (!this.checkCollision(np.x + 1, np.y, nextRot)) {
+                    this.activePuyo.x += 1;
+                    this.activePuyo.rot = nextRot;
+                    return true;
+                }
+
+                // 3. 床蹴り (上に1ずらして確認)
+                if (!this.checkCollision(np.x, np.y + 1, nextRot)) {
+                    this.activePuyo.y += 1;
+                    this.activePuyo.rot = nextRot;
+                    return true;
+                }
+
+                // 4. クイックターン（対面回転時、軸と回転を反転するような動き）
+                // ぷよぷよ独自の仕様。180度回転で挟まれている時に上下を入れ替える
+                if (Math.abs(np.rot - nextRot) === 2) {
+                    if (!this.checkCollision(np.x, np.y, nextRot)) {
+                        this.activePuyo.rot = nextRot;
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            // 毎フレーム更新処理
+            update() {
+                if (this.state === 'PLAY' && this.activePuyo) {
+                    
+                    // CPU/AI の移動制御
+                    if (this.isCPU) {
+                        this.handleAIMovement();
+                    }
+
+                    this.dropCounter++;
+                    const curInterval = this.isFastDropping ? 1 : this.dropInterval;
+                    if (this.dropCounter >= curInterval) {
+                        this.dropCounter = 0;
+                        // 自由落下
+                        if (!this.checkCollision(this.activePuyo.x, this.activePuyo.y - 1, this.activePuyo.rot)) {
+                            this.activePuyo.y--;
+                        } else {
+                            // 着地処理
+                            this.lockPuyo();
+                        }
+                    }
+                }
+
+                this.draw();
+            }
+
+            // ぷよの固定 & ちぎれ状態へ
+            lockPuyo() {
+                const np = this.activePuyo;
+                const c = this.getChildPos(np.x, np.y, np.rot);
+
+                // フィールドに設置
+                this.grid[np.y][np.x] = np.colors[0];
+                this.grid[c.y][c.x] = np.colors[1];
+
+                this.activePuyo = null;
+                this.state = 'CHIGIRE_DROP';
+            }
+
+            // 浮いているぷよを自由落下させる処理 (ちぎれ)
+            handleChigire() {
+                let dropped = false;
+                // 下から順にスキャンして空きスペースを埋める
+                for (let c = 0; c < COLS; c++) {
+                    for (let r = 1; r < ROWS; r++) {
+                        if (this.grid[r][c] !== 0 && this.grid[r - 1][c] === 0) {
+                            // 下に落とす
+                            let targetRow = r;
+                            while (targetRow > 0 && this.grid[targetRow - 1][c] === 0) {
+                                targetRow--;
+                            }
+                            this.grid[targetRow][c] = this.grid[r][c];
+                            this.grid[r][c] = 0;
+                            dropped = true;
+                        }
+                    }
+                }
+                return dropped;
+            }
+
+            // 消去判定 (連結数の算出)
+            checkVanish() {
+                const visited = Array.from({ length: ROWS }, () => Array(COLS).fill(false));
+                let vanishList = []; // 消える座標リスト: [{x, y, color}]
+                let colorGroupCount = {}; // 色ごとの消去数カウント
+
+                // 幅優先探索(BFS)で同色連結をカウント
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const color = this.grid[r][c];
+                        // 探索未済かつお邪魔ぷよ以外かつ空セル以外
+                        if (color !== 0 && color !== OJAMA_VAL && !visited[r][c]) {
+                            const group = [];
+                            const queue = [{ x: c, y: r }];
+                            visited[r][c] = true;
+
+                            while (queue.length > 0) {
+                                const curr = queue.shift();
+                                group.push(curr);
+
+                                const neighbors = [
+                                    { x: curr.x + 1, y: curr.y },
+                                    { x: curr.x - 1, y: curr.y },
+                                    { x: curr.x, y: curr.y + 1 },
+                                    { x: curr.x, y: curr.y - 1 }
+                                ];
+
+                                for (let n of neighbors) {
+                                    if (n.x >= 0 && n.x < COLS && n.y >= 0 && n.y < ROWS) {
+                                        if (!visited[n.y][n.x] && this.grid[n.y][n.x] === color) {
+                                            visited[n.y][n.x] = true;
+                                            queue.push(n);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 4つ以上連結していたら消去対象
+                            if (group.length >= 4) {
+                                vanishList = vanishList.concat(group.map(g => ({ ...g, color })));
+                                colorGroupCount[color] = (colorGroupCount[color] || 0) + group.length;
+                            }
+                        }
+                    }
+                }
+
+                if (vanishList.length > 0) {
+                    // お邪魔ぷよの消去巻き込み判定 (消える色ぷよに隣接するお邪魔を消す)
+                    const ojamaToVanish = [];
+                    for (let item of vanishList) {
+                        const neighbors = [
+                            { x: item.x + 1, y: item.y },
+                            { x: item.x - 1, y: item.y },
+                            { x: item.x, y: item.y + 1 },
+                            { x: item.x, y: item.y - 1 }
+                        ];
+                        for (let n of neighbors) {
+                            if (n.x >= 0 && n.x < COLS && n.y >= 0 && n.y < ROWS) {
+                                if (this.grid[n.y][n.x] === OJAMA_VAL) {
+                                    // 重複追加を避ける
+                                    if (!ojamaToVanish.some(o => o.x === n.x && o.y === n.y)) {
+                                        ojamaToVanish.push({ x: n.x, y: n.y, color: OJAMA_VAL });
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 全ての消去対象を統合
+                    this.erasedCoords = vanishList.concat(ojamaToVanish);
+                    
+                    // 得点計算（ぷよぷよ基本連鎖スコア計算式に準拠）
+                    this.currentChain++;
+                    this.calcScore(colorGroupCount, vanishList.length);
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            // スコア算出ロジック
+            calcScore(colorGroupCount, totalVanished) {
+                // 連鎖ボーナス
+                const chainBonuses = [0, 0, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512];
+                const chainBonus = chainBonuses[Math.min(this.currentChain, chainBonuses.length - 1)];
+
+                // 連結数ボーナス (4個:0, 5個:2, 6個:3, 7個:4, 8個以上:10)
+                let connectionBonus = 0;
+                let colorCount = 0;
+
+                for (let col in colorGroupCount) {
+                    colorCount++;
+                    const count = colorGroupCount[col];
+                    if (count === 5) connectionBonus += 2;
+                    else if (count === 6) connectionBonus += 3;
+                    else if (count === 7) connectionBonus += 4;
+                    else if (count >= 8) connectionBonus += 10;
+                }
+
+                // 多色ボーナス (1色:0, 2色:3, 3色:6, 4色:12, 5色:24)
+                const colorBonuses = [0, 0, 3, 6, 12, 24];
+                const colorBonus = colorBonuses[Math.min(colorCount, 5)];
+
+                const multiplier = Math.max(1, chainBonus + connectionBonus + colorBonus);
+                const addScore = totalVanished * 10 * multiplier;
+
+                this.score += addScore;
+                document.getElementById(`${this.id}-score`).textContent = String(this.score).padStart(5, '0');
+                document.getElementById(`${this.id}-chain-count`).textContent = this.currentChain;
+
+                // お邪魔ぷよの生成 & 相殺処理
+                this.generateOjama(addScore);
+            }
+
+            // お邪魔ぷよ生成
+            generateOjama(score) {
+                let freshOjama = Math.floor(score / OJAMA_RATE);
+                if (freshOjama <= 0) return;
+
+                // 相手を特定
+                const opponentId = this.id === 'p1' ? 'p2' : 'p1';
+                const opponent = games[opponentId];
+                if (!opponent) return;
+
+                // 相殺 (自分の連鎖で発生したお邪魔と、自分に溜まっている予告お邪魔を相殺)
+                if (this.pendingOjama > 0) {
+                    if (freshOjama >= this.pendingOjama) {
+                        freshOjama -= this.pendingOjama;
+                        this.pendingOjama = 0;
+                    } else {
+                        this.pendingOjama -= freshOjama;
+                        freshOjama = 0;
+                    }
+                    this.updateOjamaTray();
+                }
+
+                // 残った分を相手の予告お邪魔に追加
+                if (freshOjama > 0) {
+                    opponent.pendingOjama += freshOjama;
+                    opponent.updateOjamaTray();
+                }
+            }
+
+            // 予告お邪魔ぷよを自分のフィールドに降らせる
+            dropOjama() {
+                if (this.pendingOjama <= 0) return false;
+
+                // 一度に降る最大数は30個 (5行分)
+                const dropCount = Math.min(this.pendingOjama, 30);
+                this.pendingOjama -= dropCount;
+                this.updateOjamaTray();
+
+                // 降らせる列をシャッフル気味に決定
+                let columns = [0, 1, 2, 3, 4, 5];
+                let placed = 0;
+
+                for (let i = 0; i < dropCount; i++) {
+                    if (i % 6 === 0) {
+                        columns.sort(() => Math.random() - 0.5);
+                    }
+                    const col = columns[i % 6];
+                    // 空いている最上段の上から落とす
+                    let row = ROWS - 1;
+                    while (row >= 0 && this.grid[row][col] !== 0) {
+                        row--;
+                    }
+                    if (row >= 0) {
+                        this.grid[row][col] = OJAMA_VAL;
+                        placed++;
+                    }
+                }
+
+                return placed > 0;
+            }
+
+            // ステートマシンによる自動遷移ロジック
+            tickState() {
+                if (this.state === 'CHIGIRE_DROP') {
+                    const dropped = this.handleChigire();
+                    if (dropped) {
+                        // 落下アニメーション時間として少しウェイト
+                        this.state = 'CHIGIRE_DROP';
+                    } else {
+                        // 落下しきったら次は消去判定
+                        this.state = 'VANISH_CHECK';
+                    }
+                } else if (this.state === 'VANISH_CHECK') {
+                    const vanished = this.checkVanish();
+                    if (vanished) {
+                        // 消去演出のために少し待つ (erasedCoordsの描画)
+                        setTimeout(() => {
+                            // 演出後に消去を実行
+                            for (let p of this.erasedCoords) {
+                                this.grid[p.y][p.x] = 0;
+                            }
+                            this.erasedCoords = [];
+                            this.state = 'CHIGIRE_DROP'; // 消えて隙間が空いたので再度落下チェック
+                        }, 300); // 300ms消去アニメーション
+                        this.state = 'WAIT'; // アニメーション終了待ち
+                    } else {
+                        // 連鎖が止まった時、お邪魔ぷよが降るフェーズ
+                        if (this.pendingOjama > 0) {
+                            this.state = 'OJAMA_DROP';
+                        } else {
+                            this.spawnPuyo();
+                        }
+                    }
+                } else if (this.state === 'OJAMA_DROP') {
+                    const dropped = this.dropOjama();
+                    if (dropped) {
+                        this.state = 'CHIGIRE_DROP'; // お邪魔ぷよをちぎれ処理で着地させる
+                    } else {
+                        this.spawnPuyo();
+                    }
+                }
+            }
+
+            // ゲームオーバー処理
+            gameOver() {
+                this.state = 'GAMEOVER';
+                document.getElementById(`${this.id}-gameover`).classList.remove('hidden');
+            }
+
+            // フィールドとアクティブぷよのレンダリング
+            draw() {
+                // 固定されたグリッドの描画
+                for (let r = 0; r < VISIBLE_ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const cell = document.getElementById(`${this.id}-cell-${c}-${r}`);
+                        cell.innerHTML = '';
+                        const val = this.grid[r][c];
+                        if (val !== 0) {
+                            // 消えかかっているぷよは消去アニメを追加
+                            const isVanish = this.erasedCoords.some(p => p.x === c && p.y === r);
+                            const puyoEl = createPuyoElement(val);
+                            if (isVanish) {
+                                puyoEl.classList.add('vanishing');
+                            }
+                            cell.appendChild(puyoEl);
+                        }
+                    }
+                }
+
+                // アクティブぷよの描画用レイヤーの更新
+                const activeLayer = document.getElementById(`${this.id}-active-layer`);
+                activeLayer.innerHTML = '';
+
+                if (this.state === 'PLAY' && this.activePuyo) {
+                    const ap = this.activePuyo;
+                    const c = this.getChildPos(ap.x, ap.y, ap.rot);
+
+                    // 補助関数: ピクセル位置の算出
+                    // セルサイズは横幅40px, 高さ40px (240x480に最適化)
+                    const cellW = 40;
+                    const cellH = 40;
+
+                    // 軸ぷよの描画
+                    if (ap.y < VISIBLE_ROWS) {
+                        const axisEl = createPuyoElement(ap.colors[0]);
+                        axisEl.style.position = 'absolute';
+                        axisEl.style.width = '36px';
+                        axisEl.style.height = '36px';
+                        axisEl.style.left = `${ap.x * cellW + 2}px`;
+                        // 画面座標系は上から0のため、11 - y とする
+                        axisEl.style.top = `${(VISIBLE_ROWS - 1 - ap.y) * cellH + 2}px`;
+                        activeLayer.appendChild(axisEl);
+                    }
+
+                    // 回転(子)ぷよの描画
+                    if (c.y < VISIBLE_ROWS) {
+                        const childEl = createPuyoElement(ap.colors[1]);
+                        childEl.style.position = 'absolute';
+                        childEl.style.width = '36px';
+                        childEl.style.height = '36px';
+                        childEl.style.left = `${c.x * cellW + 2}px`;
+                        childEl.style.top = `${(VISIBLE_ROWS - 1 - c.y) * cellH + 2}px`;
+                        activeLayer.appendChild(childEl);
+                    }
+
+                    // ゴーストぷよ (落下予測地点) の描画
+                    let ghostY = ap.y;
+                    while (!this.checkCollision(ap.x, ghostY - 1, ap.rot)) {
+                        ghostY--;
+                    }
+                    if (ghostY !== ap.y && ghostY < VISIBLE_ROWS) {
+                        const gc = this.getChildPos(ap.x, ghostY, ap.rot);
+                        
+                        // 軸ゴースト
+                        const axisGhost = createPuyoElement(ap.colors[0], true);
+                        axisGhost.style.position = 'absolute';
+                        axisGhost.style.width = '36px';
+                        axisGhost.style.height = '36px';
+                        axisGhost.style.left = `${ap.x * cellW + 2}px`;
+                        axisGhost.style.top = `${(VISIBLE_ROWS - 1 - ghostY) * cellH + 2}px`;
+                        activeLayer.appendChild(axisGhost);
+
+                        // 子ゴースト
+                        if (gc.y < VISIBLE_ROWS) {
+                            const childGhost = createPuyoElement(ap.colors[1], true);
+                            childGhost.style.position = 'absolute';
+                            childGhost.style.width = '36px';
+                            childGhost.style.height = '36px';
+                            childGhost.style.left = `${gc.x * cellW + 2}px`;
+                            childGhost.style.top = `${(VISIBLE_ROWS - 1 - gc.y) * cellH + 2}px`;
+                            activeLayer.appendChild(childGhost);
+                        }
+                    }
+                }
+            }
+
+            // ==================== 2P: 思考AIルーチン ====================
+            // 現在のフィールド情報から、もっとも連鎖しやすく、かつ高くならない安全な配置を評価して決定する。
+            thinkAI() {
+                if (!this.activePuyo) return;
+
+                let bestScore = -999999;
+                let bestX = 2;
+                let bestRot = 0;
+
+                const c1 = this.activePuyo.colors[0];
+                const c2 = this.activePuyo.colors[1];
+
+                // 全ての位置(x=0~5) と 全ての回転状態(rot=0~3) をシミュレートして評価
+                for (let x = 0; x < COLS; x++) {
+                    for (let rot = 0; rot < 4; rot++) {
+                        // そもそも衝突して置けない場合はスキップ
+                        if (this.checkCollision(x, 11, rot)) continue;
+
+                        // 仮想落下させて接地する高さを特定
+                        let tempY = 11;
+                        while (!this.checkCollision(x, tempY - 1, rot)) {
+                            tempY--;
+                        }
+
+                        const child = this.getChildPos(x, tempY, rot);
+                        
+                        // 評価値を算出
+                        let score = 0;
+
+                        // 1. 高さペナルティ (高くなるほどマイナス評価。中央列の詰まりは死につながるため最重ペナルティ)
+                        const heightFactor = Math.max(tempY, child.y);
+                        score -= heightFactor * 15;
+                        if (x === 2) {
+                            score -= heightFactor * 30; // 中央は低く保つ
+                        }
+
+                        // 2. 隣接同色評価 (置いた結果、上下左右に何個の同色ぷよが触れ合えるか)
+                        const checkAdjacents = (px, py, pColor) => {
+                            let adjCount = 0;
+                            const dirs = [{x:1, y:0}, {x:-1, y:0}, {x:0, y:1}, {x:0, y:-1}];
+                            for (let d of dirs) {
+                                const nx = px + d.x;
+                                const ny = py + d.y;
+                                if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS) {
+                                    // 仮想設置した自分自身のもう片方との接触も加点
+                                    if (nx === px && ny === py) continue;
+                                    if (this.grid[ny][nx] === pColor) {
+                                        adjCount++;
+                                    }
+                                }
+                            }
+                            return adjCount;
+                        };
+
+                        let adj1 = checkAdjacents(x, tempY, c1);
+                        let adj2 = checkAdjacents(child.x, child.y, c2);
+
+                        // 仮想的なぷよ同士の隣接も考慮
+                        if (Math.abs(x - child.x) + Math.abs(tempY - child.y) === 1 && c1 === c2) {
+                            adj1 += 1;
+                            adj2 += 1;
+                        }
+
+                        score += adj1 * 40;
+                        score += adj2 * 40;
+
+                        // 同色の連結による未来の連鎖のベース作りを評価
+                        if (adj1 >= 3) score += 300; // 4つ揃って消せる配置は好評価
+                        if (adj2 >= 3) score += 300;
+
+                        // 少しだけランダム値を乗せて毎回同じパターンに陥らないようにする
+                        score += Math.random() * 10;
+
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestX = x;
+                            bestRot = rot;
+                        }
+                    }
+                }
+
+                this.aiTargetX = bestX;
+                this.aiTargetRot = bestRot;
+                this.aiActionTimer = 0;
+            }
+
+            // AIの決定した目標へ実際に動かす処理
+            handleAIMovement() {
+                if (this.aiTargetX === null || this.aiTargetRot === null) return;
+                
+                this.aiActionTimer++;
+                // AIの動作速度（難易度調整用：フレーム感覚をあけることで人間らしい動きを再現）
+                if (this.aiActionTimer % 4 === 0) {
+                    const ap = this.activePuyo;
+                    if (!ap) return;
+
+                    // 1. 回転を合わせる
+                    if (ap.rot !== this.aiTargetRot) {
+                        // 目標角度まで回転
+                        const diff = (this.aiTargetRot - ap.rot + 4) % 4;
+                        if (diff === 3) {
+                            this.rotate(-1); // 左回転
+                        } else {
+                            this.rotate(1);  // 右回転
+                        }
+                        return;
+                    }
+
+                    // 2. X位置を合わせる
+                    if (ap.x < this.aiTargetX) {
+                        this.move(1);
+                    } else if (ap.x > this.aiTargetX) {
+                        this.move(-1);
+                    } else {
+                        // 回転とX軸移動が一致したら高速落下
+                        this.isFastDropping = true;
+                    }
+                }
+            }
+        }
+
+        // --- ゲームループ制御 ---
+        let lastTime = 0;
+        const fps = 60;
+        const interval = 1000 / fps;
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const elapsed = timestamp - lastTime;
+
+            if (elapsed >= interval) {
+                lastTime = timestamp - (elapsed % interval);
+
+                // 1P 処理
+                if (games.p1 && games.p1.state !== 'GAMEOVER') {
+                    games.p1.update();
+                    games.p1.tickState();
+                }
+
+                // 2P 処理
+                if (games.p2 && games.p2.state !== 'GAMEOVER') {
+                    games.p2.update();
+                    games.p2.tickState();
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- キーボード入力イベント ---
+        window.addEventListener('keydown', (e) => {
+            const p1 = games.p1;
+            if (!p1 || p1.state !== 'PLAY' || !p1.activePuyo) return;
+
+            switch (e.key) {
+                case 'ArrowLeft':
+                    p1.move(-1);
+                    break;
+                case 'ArrowRight':
+                    p1.move(1);
+                    break;
+                case 'ArrowDown':
+                    p1.isFastDropping = true;
+                    break;
+                case 'z':
+                case 'Z':
+                case 'y': // キーボード配列の互換用
+                case 'Y':
+                    p1.rotate(-1); // 左回転
+                    break;
+                case 'x':
+                case 'X':
+                    p1.rotate(1); // 右回転
+                    break;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const p1 = games.p1;
+            if (!p1) return;
+            if (e.key === 'ArrowDown') {
+                p1.isFastDropping = false;
+            }
+        });
+
+        // --- ゲームリセット＆スタート ---
+        function resetGame() {
+            document.getElementById('p1-gameover').classList.add('hidden');
+            document.getElementById('p2-gameover').classList.add('hidden');
+
+            games.p1 = new PuyoGame('p1', false); // 1P: プレイヤー
+            games.p2 = new PuyoGame('p2', true);  // 2P: CPU AI
+
+            // 最初のぷよを出現
+            games.p1.spawnPuyo();
+            games.p2.spawnPuyo();
+        }
+
+        // 起動時にリセットを実行してゲーム開始
+        window.onload = function() {
+            resetGame();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
